@@ -208,6 +208,17 @@ function cleanFolder(folder) {
   return value;
 }
 
+function originalUploadTime(object) {
+  return object.customMetadata?.originalUploadedAt || (object.uploaded ? new Date(object.uploaded).toISOString() : null);
+}
+
+function preservedFileMetadata(object) {
+  const metadata = { ...object.customMetadata };
+  const uploaded = originalUploadTime(object);
+  if (uploaded && metadata.folder !== "true") metadata.originalUploadedAt = uploaded;
+  return metadata;
+}
+
 function getOriginalName(object) {
   const metadata = object && object.customMetadata;
 
@@ -458,7 +469,7 @@ export default {
           const name = getOriginalName(object);
           const type = object.httpMetadata?.contentType || "";
           return type.startsWith("image/") || /\.(jpe?g|png|gif|webp|bmp|svg|heic|heif|avif|tiff?)$/i.test(name);
-        }).map(object => ({ key: object.key, name: getOriginalName(object), size: object.size || 0, uploaded: object.uploaded }));
+        }).map(object => ({ key: object.key, name: getOriginalName(object), size: object.size || 0, uploaded: originalUploadTime(object) }));
         photos.sort((a,b) => new Date(b.uploaded) - new Date(a.uploaded));
         return jsonResponse({ photos, cursor: result.truncated ? result.cursor : null });
       }
@@ -560,7 +571,7 @@ export default {
             key: object.key,
             name: getOriginalName(object),
             size: object.size || 0,
-            uploaded: object.uploaded
+            uploaded: originalUploadTime(object)
           });
         }
 
@@ -696,7 +707,8 @@ export default {
                 "application/octet-stream"
             },
             customMetadata: {
-              originalName: file.name
+              originalName: file.name,
+              originalUploadedAt: new Date().toISOString()
             }
           }
         );
@@ -839,8 +851,7 @@ export default {
           {
             httpMetadata:
               object.httpMetadata,
-            customMetadata:
-              object.customMetadata
+            customMetadata: preservedFileMetadata(object)
           }
         );
 
@@ -915,8 +926,7 @@ export default {
             {
               httpMetadata:
                 sourceObject.httpMetadata,
-              customMetadata:
-                sourceObject.customMetadata
+              customMetadata: preservedFileMetadata(sourceObject)
             }
           );
         }
@@ -954,8 +964,7 @@ export default {
               {
                 httpMetadata:
                   sourceObject.httpMetadata,
-                customMetadata:
-                  sourceObject.customMetadata
+                customMetadata: preservedFileMetadata(sourceObject)
               }
             );
           }
@@ -1089,8 +1098,7 @@ export default {
             {
               httpMetadata:
                 sourceObject.httpMetadata,
-              customMetadata:
-                sourceObject.customMetadata
+              customMetadata: preservedFileMetadata(sourceObject)
             }
           );
         }
@@ -1128,8 +1136,7 @@ export default {
               {
                 httpMetadata:
                   sourceObject.httpMetadata,
-                customMetadata:
-                  sourceObject.customMetadata
+                customMetadata: preservedFileMetadata(sourceObject)
               }
             );
           }
