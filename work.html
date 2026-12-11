@@ -654,6 +654,9 @@ main {
 .photoActions button { padding:8px; border:1px solid #ddd; background:white; border-radius:6px; }
 header { height:auto; min-height:64px; flex-wrap:wrap; gap:10px; }
 .tabs { flex-wrap:wrap; }
+.fileTimestamp, .noteTimestamp { font-size: 11px; color: #666; font-weight: normal; line-height: 1.4; }
+.fileTimestamp { display: block; white-space: nowrap; }
+.noteTimestamp { margin: 0 0 6px; }
 </style>
 </head>
 
@@ -1540,6 +1543,17 @@ function getFileIconHtml(filename) {
   return "<span class='fileTypeIcon fileType-default'>DOC</span>";
 }
 
+function formatWorkTimestamp(value) {
+  if (!value) return "기록 없음";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "기록 없음";
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(date).map(p => [p.type, p.value]));
+  return parts.year + "." + parts.month + "." + parts.day + " " + parts.hour + ":" + parts.minute;
+}
+
 function renderFiles() {
 
   const list =
@@ -1873,6 +1887,10 @@ checkbox.addEventListener(
         file.name;
 
       const fileName = row.querySelector(".fileName");
+      const stamp = document.createElement("span");
+      stamp.className = "fileTimestamp";
+      stamp.textContent = "업로드 · " + formatWorkTimestamp(file.uploaded);
+      fileName.appendChild(stamp);
       fileName.title = "더블클릭하면 원본 다운로드 · 바탕화면으로 끌어 다운로드 (지원 브라우저)";
       fileName.addEventListener("dblclick", function(event) {
         event.stopPropagation();
@@ -3363,6 +3381,11 @@ function renderNotes(
       card.appendChild(
         title
       );
+
+      const stamp = document.createElement("div");
+      stamp.className = "noteTimestamp";
+      stamp.textContent = "최종 수정 · " + formatWorkTimestamp(note.updatedAt || note.createdAt);
+      card.appendChild(stamp);
 
       card.appendChild(
         text
