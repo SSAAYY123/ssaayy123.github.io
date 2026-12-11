@@ -657,7 +657,7 @@ header { height:auto; min-height:64px; flex-wrap:wrap; gap:10px; }
 .fileTimestamp, .noteTimestamp { font-size: 11px; color: #666; font-weight: normal; line-height: 1.4; }
 .fileTimestamp { display: block; white-space: nowrap; }
 .noteTimestamp { margin: 0 0 6px; }
-</style>
+#graduateSection{max-width:950px;margin:auto} #graduateSection button{border:1px solid #d9dce2;background:white;color:#263344;padding:9px 13px;border-radius:8px;margin:4px} #graduateSection button.chosen{background:#263344;color:white} .gradNav{display:flex;flex-wrap:wrap} .gradCard{background:white;border:1px solid #e0e3e8;border-radius:12px;padding:16px;margin:12px 0} .gradCard label,.gradCard strong{display:block;margin:12px 0 5px} .gradCard input,.gradCard textarea{display:block;width:100%;border:1px solid #d9dce2;border-radius:7px;padding:9px;margin-top:5px;font:inherit} .gradCard textarea{min-height:75px;resize:vertical} .gradCard p{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0 12px} .gradCard small,.gradStatus{color:#626b78} .gradSeed{display:block} </style>
 </head>
 
 <body>
@@ -707,6 +707,7 @@ header { height:auto; min-height:64px; flex-wrap:wrap; gap:10px; }
       📁 파일
     </button>
 
+    <button id="graduateTab" class="tab">🎓 대학원</button>
     <button id="photosTab" class="tab">🖼️ 사진</button>
 
     <button
@@ -938,6 +939,7 @@ header { height:auto; min-height:64px; flex-wrap:wrap; gap:10px; }
   <div id="calendarGrid" class="calendarGrid"></div>
 </section>
 
+<section id="graduateSection" class="hidden"><h2>대학원 생활</h2><p>학업 목표부터 졸업까지 · 텍스트 중심 관리</p><div class="gradNav"></div><button class="gradRefresh">새로고침</button><p class="gradStatus" role="status"></p><div class="gradContent"></div></section>
 </main>
 </div>
 
@@ -3186,7 +3188,7 @@ async function loadNotes() {
       await response.json();
 
     renderNotes(
-      data.notes || []
+      (data.notes || []).filter(n => !String(n.title || "").startsWith("[GRAD:v1] "))
     );
 
   } catch (error) {
@@ -4002,5 +4004,32 @@ initialize();
 
 </script>
 
+<script>
+(() => {
+const root=document.getElementById('graduateSection'), prefix='[GRAD:v1] ';
+let records=[], mode='목표', busy=false;
+const el=(tag,text,parent)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(parent)parent.append(e);return e};
+const button=(parent,label,fn)=>{const b=el('button',label,parent);b.type='button';b.onclick=fn;return b};
+const schemas={
+'목표':['진학 이유','학업 목표','졸업 후 방향','이번 학기 목표'],
+'졸업':['이수학점 및 졸업요건','졸업영어시험 일정·준비','졸업시험 일정·준비','논문 여부 및 고민','다음 할 일'],
+'과목':['학기','과목명','교수명','학점','평가 기준','과제 및 발표','시험 일정','성적','자료 링크'],
+'논문':['논문 제목','저자 및 출판연도','관련 과목','원문 링크 또는 DOI','연구 목적','핵심 결과','나의 생각 및 의문점','임상 적용','연구의 제한점']};
+const seed=['건강심리학','대상자경험관리','돌봄로봇과 커뮤니케이션'];
+function status(t){root.querySelector('.gradStatus').textContent=t}
+async function load(){if(busy)return;busy=true;status('불러오는 중…');try{const r=await apiFetch('/api/notes');if(!r.ok)throw Error();const d=await r.json();records=(d.notes||[]).filter(n=>n.title.startsWith(prefix)).map(n=>{try{return {...n,kind:n.title.slice(prefix.length),fields:JSON.parse(n.text)}}catch{return null}}).filter(n=>n&&schemas[n.kind]&&Array.isArray(n.fields));render();status('')}catch{status('불러오기 실패 · 다시 시도해 주세요.')}finally{busy=false}}
+function render(){const area=root.querySelector('.gradContent');area.replaceChildren();const nav=root.querySelector('.gradNav');nav.replaceChildren();for(const [k,v] of Object.entries({'목표':'학업 목표','졸업':'졸업 준비','과목':'학기별 과목','논문':'논문 리뷰'})){const b=button(nav,v,()=>{mode=k;render()});b.classList.toggle('chosen',k===mode)}
+const list=records.filter(n=>n.kind===mode);if(mode==='과목'){button(area,'＋ 과목 추가',()=>editor(area,null,['2026년 2학기']));for(const name of seed){if(!list.some(n=>n.fields[0]==='2026년 2학기'&&n.fields[1]===name)){const b=button(area,'2026년 2학기 · '+name+' 등록',()=>editor(area,null,['2026년 2학기',name]));b.className='gradSeed'}}}
+if(mode==='논문')button(area,'＋ 논문 리뷰 작성',()=>editor(area,null,[]));
+if(!list.length&&(mode==='목표'||mode==='졸업'))editor(area,null,[]);
+for(const n of list){const card=el('article',undefined,area);card.className='gradCard';el('h3',mode==='과목'?(n.fields[0]+' · '+n.fields[1]):mode==='논문'?(n.fields[0]||'논문 리뷰'):mode==='목표'?'나의 학업 목표':'졸업 준비',card);el('small','작성 '+formatWorkTimestamp(n.createdAt)+' · 수정 '+formatWorkTimestamp(n.updatedAt||n.createdAt),card);schemas[mode].forEach((k,i)=>{if(n.fields[i]){el('strong',k,card);el('p',n.fields[i],card)}});button(card,'수정',()=>editor(card,n,n.fields));button(card,'삭제',async()=>{if(busy||!confirm('이 기록을 삭제할까요?'))return;busy=true;try{const r=await apiFetch('/api/notes?id='+encodeURIComponent(n.id),{method:'DELETE'});if(!r.ok)throw Error();busy=false;await load()}catch{status('삭제 실패')}finally{busy=false}})}
+}
+function editor(parent,n,values){if(parent.querySelector('.gradEditor'))return;const kind=mode;const form=el('div',undefined,parent);form.className='gradEditor gradCard';const fields=schemas[kind].map((label,i)=>{const l=el('label',label,form);const t=el(i<4&&kind==='과목'||i<4&&kind==='논문'?'input':'textarea',undefined,l);t.value=values[i]||'';t.maxLength=1500;return t});if(kind==='과목'){el('small','과제·시험은 날짜와 완료 여부를 함께 기록하세요.',form)}if(kind==='졸업')el('small','정확한 졸업요건은 학교 학칙 확인 후 입력하세요.',form);button(form,'저장',async()=>{if(busy)return;const vals=fields.map(t=>t.value.trim());if((kind==='과목'&&(!vals[0]||!vals[1]))||(kind==='논문'&&!vals[0])){status('필수 제목을 입력하세요.');return}const payload=JSON.stringify(vals);if(payload.length>19000){status('내용이 너무 깁니다.');return}busy=true;status('저장 중…');try{const r=await apiFetch('/api/notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:n?n.id:null,title:prefix+kind,text:payload,color:'blue'})});if(!r.ok)throw Error();busy=false;await load();}catch{status('저장 실패 · 입력 내용은 유지됩니다.')}finally{busy=false}});button(form,'취소',()=>form.remove())}
+document.getElementById('graduateTab').onclick=()=>{if(!getToken())return;document.querySelectorAll('header .tab').forEach(b=>b.classList.remove('active'));document.querySelectorAll('main > section').forEach(s=>s.classList.add('hidden'));root.classList.remove('hidden');document.getElementById('graduateTab').classList.add('active');load()};
+for(const id of ['filesTab','photosTab','notesTab','calendarTab'])document.getElementById(id).addEventListener('click',()=>{root.classList.add('hidden');document.getElementById('graduateTab').classList.remove('active')});
+document.getElementById('logoutButton').addEventListener('click',()=>{records=[];root.querySelector('.gradContent').replaceChildren();root.classList.add('hidden');document.getElementById('filesTab').click()});
+root.querySelector('.gradRefresh').onclick=load;
+})();
+</script>
 </body>
 </html>
